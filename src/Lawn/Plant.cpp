@@ -2550,6 +2550,8 @@ void Plant::UpdateAbilities()
 	if (mApp->IsWallnutBowlingLevel())
 	{
 		UpdateBowling();
+		if (mSubclass == PlantSubClass::SUBCLASS_SHOOTER)
+			UpdateShooter();
 		return;
 	}
 
