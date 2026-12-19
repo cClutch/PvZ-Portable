@@ -1517,11 +1517,13 @@ void Challenge::UpdateConveyorBelt()
 	}
 	else if (mApp->IsWallnutBowlingLevel())
 	{
-		aSeedPickCount = 2;
+		aSeedPickCount = 3;
 		aSeedPickArray[0].mItem = SEED_WALLNUT;
-		aSeedPickArray[0].mWeight = 85;
+		aSeedPickArray[0].mWeight = 50;
 		aSeedPickArray[1].mItem = SEED_EXPLODE_O_NUT;
 		aSeedPickArray[1].mWeight = 15;
+		aSeedPickArray[2].mItem = SEED_THREEPEATER;
+		aSeedPickArray[2].mWeight = 35;
 	}
 	else if (mApp->IsLittleTroubleLevel())
 	{
