@@ -219,6 +219,7 @@ void Challenge::StartLevel()
 		mBoard->mZombieCountDown = 200;
 		mBoard->mZombieCountDownStart = mBoard->mZombieCountDown;
 		mBoard->mSeedBank->AddSeed(SEED_WALLNUT);
+		mBoard->mSeedBank->AddSeed(SEED_THREEPEATER);
 		mConveyorBeltCounter = 400;
 		mShowBowlingLine = true;
 	}
