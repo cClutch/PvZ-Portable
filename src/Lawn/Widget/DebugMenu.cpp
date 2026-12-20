@@ -28,7 +28,10 @@
 #include "../Zombie.h"
 #include "../../SexyAppFramework/graphics/Graphics.h"
 #include "../../SexyAppFramework/widget/WidgetManager.h"
+#include "../../PvzpLib/PvzpStringFile.h"
 #include <algorithm>
+#include <array>
+#include <format>
 
 using namespace Sexy;
 
@@ -42,18 +45,36 @@ constexpr int DEBUG_MENU_BUTTON_X = 24;
 constexpr int DEBUG_MENU_BUTTON_WIDTH = 336;
 constexpr int DEBUG_MENU_BUTTON_HEIGHT = 28;
 constexpr int DEBUG_MENU_BUTTON_GAP = 4;
-constexpr int DEBUG_MENU_ACTION_Y = 256;
-constexpr int DEBUG_MENU_ACTION_COUNT = 7;
-constexpr int DEBUG_MENU_SELECTOR_Y = 70;
-constexpr int DEBUG_MENU_GRID_Y = 124;
-constexpr int DEBUG_MENU_SPAWN_Y = 160;
-constexpr int DEBUG_MENU_RATE_Y = 220;
+constexpr int DEBUG_MENU_TABS_Y = 54;
+constexpr int DEBUG_MENU_PAGE_LABEL_Y = 94;
+constexpr int DEBUG_MENU_SELECTOR_Y = 108;
+constexpr int DEBUG_MENU_PLOT_LABEL_Y = 150;
+constexpr int DEBUG_MENU_PLOT_Y = 164;
+constexpr int DEBUG_MENU_SPAWN_Y = 210;
+constexpr int DEBUG_MENU_RATE_LABEL_Y = 254;
+constexpr int DEBUG_MENU_RATE_Y = 268;
+constexpr int DEBUG_MENU_ZOMBIE_ROW_LABEL_Y = 154;
+constexpr int DEBUG_MENU_ZOMBIE_ROW_Y = 166;
+constexpr int DEBUG_MENU_ZOMBIE_SPAWN_Y = 210;
+constexpr int DEBUG_MENU_TOOLS_Y = 110;
+constexpr int DEBUG_MENU_TOOL_COUNT = 6;
 constexpr int FIRE_RATE_STEP = 5;
 constexpr int MIN_FIRE_INTERVAL = 15;
 constexpr int MAX_FIRE_INTERVAL = 600;
+constexpr int PLANT_TYPE_COUNT = static_cast<int>(SeedType::SEED_IMITATER) + 1;
+
+enum DebugPage
+{
+	PAGE_PLANTS,
+	PAGE_ZOMBIES,
+	PAGE_TOOLS
+};
 
 enum DebugAction
 {
+	ACTION_OPEN_PLANTS,
+	ACTION_OPEN_ZOMBIES,
+	ACTION_OPEN_TOOLS,
 	ACTION_SEED_PREVIOUS,
 	ACTION_SEED_NEXT,
 	ACTION_COLUMN_PREVIOUS,
@@ -63,8 +84,12 @@ enum DebugAction
 	ACTION_SPAWN_PLANT,
 	ACTION_RATE_SLOWER,
 	ACTION_RATE_FASTER,
+	ACTION_ZOMBIE_PREVIOUS,
+	ACTION_ZOMBIE_NEXT,
+	ACTION_SPAWN_ROW_PREVIOUS,
+	ACTION_SPAWN_ROW_NEXT,
+	ACTION_SPAWN_SELECTED_ZOMBIE,
 	ACTION_ADD_SUN,
-	ACTION_SPAWN_ZOMBIE,
 	ACTION_ADVANCE_WAVE,
 	ACTION_REMOVE_ZOMBIES,
 	ACTION_TOGGLE_PAUSE,
@@ -72,12 +97,40 @@ enum DebugAction
 	ACTION_CLOSE
 };
 
-const char* GetActionLabel(int theAction, const Board* theBoard)
+constexpr std::array<ZombieType, 26> DEBUG_ZOMBIE_TYPES = {
+	ZombieType::ZOMBIE_NORMAL,
+	ZombieType::ZOMBIE_FLAG,
+	ZombieType::ZOMBIE_TRAFFIC_CONE,
+	ZombieType::ZOMBIE_POLEVAULTER,
+	ZombieType::ZOMBIE_PAIL,
+	ZombieType::ZOMBIE_NEWSPAPER,
+	ZombieType::ZOMBIE_DOOR,
+	ZombieType::ZOMBIE_FOOTBALL,
+	ZombieType::ZOMBIE_DANCER,
+	ZombieType::ZOMBIE_BACKUP_DANCER,
+	ZombieType::ZOMBIE_DUCKY_TUBE,
+	ZombieType::ZOMBIE_SNORKEL,
+	ZombieType::ZOMBIE_ZAMBONI,
+	ZombieType::ZOMBIE_BOBSLED,
+	ZombieType::ZOMBIE_DOLPHIN_RIDER,
+	ZombieType::ZOMBIE_JACK_IN_THE_BOX,
+	ZombieType::ZOMBIE_BALLOON,
+	ZombieType::ZOMBIE_DIGGER,
+	ZombieType::ZOMBIE_POGO,
+	ZombieType::ZOMBIE_YETI,
+	ZombieType::ZOMBIE_BUNGEE,
+	ZombieType::ZOMBIE_LADDER,
+	ZombieType::ZOMBIE_CATAPULT,
+	ZombieType::ZOMBIE_GARGANTUAR,
+	ZombieType::ZOMBIE_IMP,
+	ZombieType::ZOMBIE_REDEYE_GARGANTUAR
+};
+
+const char* GetToolLabel(int theAction, const Board* theBoard)
 {
 	switch (theAction)
 	{
 	case ACTION_ADD_SUN: return "Add 500 Sun";
-	case ACTION_SPAWN_ZOMBIE: return "Spawn Normal Zombie";
 	case ACTION_ADVANCE_WAVE: return "Advance Wave";
 	case ACTION_REMOVE_ZOMBIES: return "Remove All Zombies";
 	case ACTION_TOGGLE_PAUSE: return theBoard && theBoard->mPaused ? "Resume Game" : "Pause Game";
@@ -94,7 +147,8 @@ bool IsActiveLevel(const LawnApp* theApp, const Board* theBoard)
 }
 
 DebugMenu::DebugMenu(LawnApp* theApp)
-	: mApp(theApp), mIsOpen(false), mPressedAction(-1), mSelectedSeed(SeedType::SEED_PEASHOOTER), mGridColumn(0), mGridRow(0)
+	: mApp(theApp), mIsOpen(false), mPressedAction(-1), mPage(PAGE_PLANTS),
+	  mSelectedSeed(SeedType::SEED_PEASHOOTER), mSelectedZombie(0), mGridColumn(0), mGridRow(0), mSpawnRow(0)
 {
 	mHasTransparencies = true;
 	mWantsFocus = false;
@@ -135,7 +189,7 @@ void DebugMenu::Draw(Graphics* g)
 	g->SetColor(Color::White);
 	g->DrawString("DEBUG MENU  (F1)", DEBUG_MENU_X + 12, DEBUG_MENU_Y + 24);
 	g->SetColor(Color(200, 200, 200));
-	g->DrawString("Choose a plant and exact plot before spawning.", DEBUG_MENU_X + 12, DEBUG_MENU_Y + 45);
+	g->DrawString("Choose a submenu to configure spawns and tools.", DEBUG_MENU_X + 12, DEBUG_MENU_Y + 45);
 
 	auto DrawButton = [g](int theX, int theY, int theWidth, const std::string& theLabel)
 	{
@@ -147,47 +201,77 @@ void DebugMenu::Draw(Graphics* g)
 		g->DrawString(theLabel, theX + 8, theY + 20);
 	};
 
-	DrawButton(24, DEBUG_MENU_SELECTOR_Y, 30, "<");
-	DrawButton(58, DEBUG_MENU_SELECTOR_Y, 268, Plant::GetNameString(static_cast<SeedType>(mSelectedSeed)));
-	DrawButton(330, DEBUG_MENU_SELECTOR_Y, 30, ">");
+	DrawButton(24, DEBUG_MENU_TABS_Y, 104, "Plants");
+	DrawButton(140, DEBUG_MENU_TABS_Y, 104, "Zombies");
+	DrawButton(256, DEBUG_MENU_TABS_Y, 104, "Tools");
+	g->SetColor(Color(255, 220, 130));
+	const char* aPageName = mPage == PAGE_PLANTS ? "Plant Controls" :
+		mPage == PAGE_ZOMBIES ? "Zombie Controls" : "Game Tools";
+	g->DrawString(aPageName, DEBUG_MENU_X + 12, DEBUG_MENU_PAGE_LABEL_Y);
 
-	g->SetColor(Color(220, 220, 220));
-	g->DrawString("Selected plot (column / row)", DEBUG_MENU_X + 12, DEBUG_MENU_Y + 117);
-	g->SetColor(Color(65, 75, 58, 245));
-	g->FillRect(24, DEBUG_MENU_GRID_Y, 336, DEBUG_MENU_BUTTON_HEIGHT);
-	g->SetColor(Color(150, 170, 125));
-	g->DrawRect(24, DEBUG_MENU_GRID_Y, 336, DEBUG_MENU_BUTTON_HEIGHT);
-	g->SetColor(Color::White);
-	g->DrawString("Column", 31, DEBUG_MENU_GRID_Y + 20);
-	g->DrawString("Row", 202, DEBUG_MENU_GRID_Y + 20);
-	DrawButton(88, DEBUG_MENU_GRID_Y, 28, "-");
-	DrawButton(120, DEBUG_MENU_GRID_Y, 38, std::to_string(mGridColumn + 1));
-	DrawButton(162, DEBUG_MENU_GRID_Y, 28, "+");
-	DrawButton(246, DEBUG_MENU_GRID_Y, 28, "-");
-	DrawButton(278, DEBUG_MENU_GRID_Y, 38, std::to_string(mGridRow + 1));
-	DrawButton(320, DEBUG_MENU_GRID_Y, 28, "+");
-
-	DrawButton(DEBUG_MENU_BUTTON_X, DEBUG_MENU_SPAWN_Y, DEBUG_MENU_BUTTON_WIDTH, "Spawn Selected Plant at Plot");
-
-	g->SetColor(Color(220, 220, 220));
-	std::string aFireRateText = "Selected plot: no shooting plant";
-	if (mApp->mBoard != nullptr)
+	if (mPage == PAGE_PLANTS)
 	{
-		PlantsOnLawn aPlants;
-		mApp->mBoard->GetPlantsOnLawn(mGridColumn, mGridRow, &aPlants);
-		Plant* aPlant = aPlants.mNormalPlant ? aPlants.mNormalPlant : aPlants.mFlyingPlant;
-		if (aPlant != nullptr && aPlant->mSubclass == PlantSubClass::SUBCLASS_SHOOTER)
-			aFireRateText = "Fire interval: " + std::to_string(aPlant->mLaunchRate) + " frames";
+		DrawButton(24, DEBUG_MENU_SELECTOR_Y, 30, "<");
+		DrawButton(58, DEBUG_MENU_SELECTOR_Y, 268,
+			Plant::GetNameString(static_cast<SeedType>(mSelectedSeed),
+				mSelectedSeed == static_cast<int>(SeedType::SEED_IMITATER) ?
+					SeedType::SEED_PEASHOOTER : SeedType::SEED_NONE));
+		DrawButton(330, DEBUG_MENU_SELECTOR_Y, 30, ">");
+
+		g->SetColor(Color(220, 220, 220));
+		g->DrawString("Select Plot (column / row)", DEBUG_MENU_X + 12, DEBUG_MENU_PLOT_LABEL_Y);
+		g->DrawString("Column", 31, DEBUG_MENU_PLOT_Y + 20);
+		DrawButton(82, DEBUG_MENU_PLOT_Y, 28, "-");
+		DrawButton(112, DEBUG_MENU_PLOT_Y, 38, std::to_string(mGridColumn + 1));
+		DrawButton(152, DEBUG_MENU_PLOT_Y, 28, "+");
+		g->DrawString("Row", 202, DEBUG_MENU_PLOT_Y + 20);
+		DrawButton(232, DEBUG_MENU_PLOT_Y, 28, "-");
+		DrawButton(262, DEBUG_MENU_PLOT_Y, 38, std::to_string(mGridRow + 1));
+		DrawButton(302, DEBUG_MENU_PLOT_Y, 28, "+");
+		DrawButton(DEBUG_MENU_BUTTON_X, DEBUG_MENU_SPAWN_Y, DEBUG_MENU_BUTTON_WIDTH, "Spawn Selected Plant at Plot");
+
+		g->SetColor(Color(220, 220, 220));
+		std::string aFireRateText = "Selected plot: no shooting plant";
+		if (mApp->mBoard != nullptr)
+		{
+			PlantsOnLawn aPlants;
+			mApp->mBoard->GetPlantsOnLawn(mGridColumn, mGridRow, &aPlants);
+			Plant* aPlant = aPlants.mNormalPlant ? aPlants.mNormalPlant : aPlants.mFlyingPlant;
+			if (aPlant != nullptr && aPlant->mSubclass == PlantSubClass::SUBCLASS_SHOOTER)
+				aFireRateText = "Fire interval: " + std::to_string(aPlant->mLaunchRate) + " frames";
+		}
+		g->DrawString(aFireRateText, DEBUG_MENU_X + 12, DEBUG_MENU_RATE_LABEL_Y);
+		DrawButton(24, DEBUG_MENU_RATE_Y, 164, "Slower (+5 frames)");
+		DrawButton(196, DEBUG_MENU_RATE_Y, 164, "Faster (-5 frames)");
+		DrawButton(DEBUG_MENU_BUTTON_X, 312, DEBUG_MENU_BUTTON_WIDTH, "Remove Plants at Selected Plot");
 	}
-	g->DrawString(aFireRateText, DEBUG_MENU_X + 12, DEBUG_MENU_Y + 204);
-	DrawButton(24, DEBUG_MENU_RATE_Y, 164, "Slower (+5 frames)");
-	DrawButton(196, DEBUG_MENU_RATE_Y, 164, "Faster (-5 frames)");
-
-	for (int anAction = 0; anAction < DEBUG_MENU_ACTION_COUNT; anAction++)
+	else if (mPage == PAGE_ZOMBIES)
 	{
-		int aButtonY = DEBUG_MENU_ACTION_Y + anAction * (DEBUG_MENU_BUTTON_HEIGHT + DEBUG_MENU_BUTTON_GAP);
-		DrawButton(DEBUG_MENU_BUTTON_X, aButtonY, DEBUG_MENU_BUTTON_WIDTH,
-			GetActionLabel(ACTION_ADD_SUN + anAction, mApp->mBoard));
+		const ZombieDefinition& aZombieDef = GetZombieDefinition(DEBUG_ZOMBIE_TYPES[mSelectedZombie]);
+		std::string aZombieName(PvzpStringTranslate(std::format("[{}]", aZombieDef.mZombieName)));
+		DrawButton(24, DEBUG_MENU_SELECTOR_Y, 30, "<");
+		DrawButton(58, DEBUG_MENU_SELECTOR_Y, 268, aZombieName);
+		DrawButton(330, DEBUG_MENU_SELECTOR_Y, 30, ">");
+
+		g->SetColor(Color(220, 220, 220));
+		g->DrawString("Spawn row (1-6)", DEBUG_MENU_X + 12, DEBUG_MENU_ZOMBIE_ROW_LABEL_Y);
+		DrawButton(92, DEBUG_MENU_ZOMBIE_ROW_Y, 44, "-");
+		DrawButton(142, DEBUG_MENU_ZOMBIE_ROW_Y, 44, std::to_string(mSpawnRow + 1));
+		DrawButton(192, DEBUG_MENU_ZOMBIE_ROW_Y, 44, "+");
+		DrawButton(DEBUG_MENU_BUTTON_X, DEBUG_MENU_ZOMBIE_SPAWN_Y, DEBUG_MENU_BUTTON_WIDTH, "Spawn Selected Zombie in Row");
+		DrawButton(DEBUG_MENU_BUTTON_X, 254, DEBUG_MENU_BUTTON_WIDTH, "Remove All Zombies");
+		g->SetColor(Color(200, 200, 200));
+		g->DrawString("Some zombie types require a compatible row or level.", DEBUG_MENU_X + 12, 304);
+	}
+	else
+	{
+		for (int anAction = 0; anAction < DEBUG_MENU_TOOL_COUNT; anAction++)
+		{
+			int anActionCode = ACTION_ADD_SUN + anAction;
+			int aButtonY = DEBUG_MENU_TOOLS_Y + anAction * (DEBUG_MENU_BUTTON_HEIGHT + DEBUG_MENU_BUTTON_GAP);
+			DrawButton(DEBUG_MENU_BUTTON_X, aButtonY, DEBUG_MENU_BUTTON_WIDTH,
+				GetToolLabel(anActionCode, mApp->mBoard));
+		}
 	}
 
 	g->SetColor(Color(255, 220, 130));
@@ -196,32 +280,67 @@ void DebugMenu::Draw(Graphics* g)
 
 int DebugMenu::GetActionAt(int theX, int theY) const
 {
-	if (theY >= DEBUG_MENU_SELECTOR_Y && theY < DEBUG_MENU_SELECTOR_Y + DEBUG_MENU_BUTTON_HEIGHT)
+	if (theY >= DEBUG_MENU_TABS_Y && theY < DEBUG_MENU_TABS_Y + DEBUG_MENU_BUTTON_HEIGHT)
 	{
-		if (theX >= 24 && theX < 54) return ACTION_SEED_PREVIOUS;
-		if (theX >= 330 && theX < 360) return ACTION_SEED_NEXT;
+		if (theX >= 24 && theX < 128) return ACTION_OPEN_PLANTS;
+		if (theX >= 140 && theX < 244) return ACTION_OPEN_ZOMBIES;
+		if (theX >= 256 && theX < 360) return ACTION_OPEN_TOOLS;
 	}
-	if (theY >= DEBUG_MENU_GRID_Y && theY < DEBUG_MENU_GRID_Y + DEBUG_MENU_BUTTON_HEIGHT)
+
+	if (mPage == PAGE_PLANTS)
 	{
-		if (theX >= 88 && theX < 116) return ACTION_COLUMN_PREVIOUS;
-		if (theX >= 162 && theX < 190) return ACTION_COLUMN_NEXT;
-		if (theX >= 246 && theX < 274) return ACTION_ROW_PREVIOUS;
-		if (theX >= 320 && theX < 348) return ACTION_ROW_NEXT;
+		if (theY >= DEBUG_MENU_SELECTOR_Y && theY < DEBUG_MENU_SELECTOR_Y + DEBUG_MENU_BUTTON_HEIGHT)
+		{
+			if (theX >= 24 && theX < 54) return ACTION_SEED_PREVIOUS;
+			if (theX >= 330 && theX < 360) return ACTION_SEED_NEXT;
+		}
+		if (theY >= DEBUG_MENU_PLOT_Y && theY < DEBUG_MENU_PLOT_Y + DEBUG_MENU_BUTTON_HEIGHT)
+		{
+			if (theX >= 82 && theX < 110) return ACTION_COLUMN_PREVIOUS;
+			if (theX >= 152 && theX < 180) return ACTION_COLUMN_NEXT;
+			if (theX >= 232 && theX < 260) return ACTION_ROW_PREVIOUS;
+			if (theX >= 302 && theX < 330) return ACTION_ROW_NEXT;
+		}
+		if (theY >= DEBUG_MENU_SPAWN_Y && theY < DEBUG_MENU_SPAWN_Y + DEBUG_MENU_BUTTON_HEIGHT &&
+			theX >= DEBUG_MENU_BUTTON_X && theX < DEBUG_MENU_BUTTON_X + DEBUG_MENU_BUTTON_WIDTH)
+			return ACTION_SPAWN_PLANT;
+		if (theY >= DEBUG_MENU_RATE_Y && theY < DEBUG_MENU_RATE_Y + DEBUG_MENU_BUTTON_HEIGHT)
+		{
+			if (theX >= 24 && theX < 188) return ACTION_RATE_SLOWER;
+			if (theX >= 196 && theX < 360) return ACTION_RATE_FASTER;
+		}
+		if (theY >= 312 && theY < 312 + DEBUG_MENU_BUTTON_HEIGHT &&
+			theX >= DEBUG_MENU_BUTTON_X && theX < DEBUG_MENU_BUTTON_X + DEBUG_MENU_BUTTON_WIDTH)
+			return ACTION_REMOVE_PLANT;
 	}
-	if (theY >= DEBUG_MENU_SPAWN_Y && theY < DEBUG_MENU_SPAWN_Y + DEBUG_MENU_BUTTON_HEIGHT &&
-		theX >= DEBUG_MENU_BUTTON_X && theX < DEBUG_MENU_BUTTON_X + DEBUG_MENU_BUTTON_WIDTH)
-		return ACTION_SPAWN_PLANT;
-	if (theY >= DEBUG_MENU_RATE_Y && theY < DEBUG_MENU_RATE_Y + DEBUG_MENU_BUTTON_HEIGHT)
+	else if (mPage == PAGE_ZOMBIES)
 	{
-		if (theX >= 24 && theX < 188) return ACTION_RATE_SLOWER;
-		if (theX >= 196 && theX < 360) return ACTION_RATE_FASTER;
+		if (theY >= DEBUG_MENU_SELECTOR_Y && theY < DEBUG_MENU_SELECTOR_Y + DEBUG_MENU_BUTTON_HEIGHT)
+		{
+			if (theX >= 24 && theX < 54) return ACTION_ZOMBIE_PREVIOUS;
+			if (theX >= 330 && theX < 360) return ACTION_ZOMBIE_NEXT;
+		}
+		if (theY >= DEBUG_MENU_ZOMBIE_ROW_Y && theY < DEBUG_MENU_ZOMBIE_ROW_Y + DEBUG_MENU_BUTTON_HEIGHT)
+		{
+			if (theX >= 92 && theX < 136) return ACTION_SPAWN_ROW_PREVIOUS;
+			if (theX >= 192 && theX < 236) return ACTION_SPAWN_ROW_NEXT;
+		}
+		if (theY >= DEBUG_MENU_ZOMBIE_SPAWN_Y && theY < DEBUG_MENU_ZOMBIE_SPAWN_Y + DEBUG_MENU_BUTTON_HEIGHT &&
+			theX >= DEBUG_MENU_BUTTON_X && theX < DEBUG_MENU_BUTTON_X + DEBUG_MENU_BUTTON_WIDTH)
+			return ACTION_SPAWN_SELECTED_ZOMBIE;
+		if (theY >= 254 && theY < 254 + DEBUG_MENU_BUTTON_HEIGHT &&
+			theX >= DEBUG_MENU_BUTTON_X && theX < DEBUG_MENU_BUTTON_X + DEBUG_MENU_BUTTON_WIDTH)
+			return ACTION_REMOVE_ZOMBIES;
 	}
-	for (int anAction = 0; anAction < DEBUG_MENU_ACTION_COUNT; anAction++)
+	else
 	{
-		int aButtonY = DEBUG_MENU_ACTION_Y + anAction * (DEBUG_MENU_BUTTON_HEIGHT + DEBUG_MENU_BUTTON_GAP);
-		if (theX >= DEBUG_MENU_BUTTON_X && theX < DEBUG_MENU_BUTTON_X + DEBUG_MENU_BUTTON_WIDTH &&
-			theY >= aButtonY && theY < aButtonY + DEBUG_MENU_BUTTON_HEIGHT)
-			return ACTION_ADD_SUN + anAction;
+		for (int anAction = 0; anAction < DEBUG_MENU_TOOL_COUNT; anAction++)
+		{
+			int aButtonY = DEBUG_MENU_TOOLS_Y + anAction * (DEBUG_MENU_BUTTON_HEIGHT + DEBUG_MENU_BUTTON_GAP);
+			if (theX >= DEBUG_MENU_BUTTON_X && theX < DEBUG_MENU_BUTTON_X + DEBUG_MENU_BUTTON_WIDTH &&
+				theY >= aButtonY && theY < aButtonY + DEBUG_MENU_BUTTON_HEIGHT)
+				return ACTION_ADD_SUN + anAction;
+		}
 	}
 
 	return -1;
@@ -245,14 +364,18 @@ void DebugMenu::MouseUp(int x, int y, int theClickCount)
 void DebugMenu::RunAction(int theAction)
 {
 	Board* aBoard = mApp->mBoard;
+	if (theAction == ACTION_OPEN_PLANTS || theAction == ACTION_OPEN_ZOMBIES || theAction == ACTION_OPEN_TOOLS)
+	{
+		mPage = theAction == ACTION_OPEN_PLANTS ? PAGE_PLANTS :
+			theAction == ACTION_OPEN_ZOMBIES ? PAGE_ZOMBIES : PAGE_TOOLS;
+		mStatus.clear();
+		if (mApp->mWidgetManager != nullptr)
+			mApp->mWidgetManager->MarkAllDirty();
+		return;
+	}
 	if (theAction == ACTION_CLOSE)
 	{
 		mApp->ToggleDebugMenu();
-		return;
-	}
-	if (aBoard == nullptr && theAction >= ACTION_SPAWN_PLANT && theAction <= ACTION_REMOVE_PLANT)
-	{
-		mStatus = "No active level.";
 		return;
 	}
 
@@ -261,12 +384,9 @@ void DebugMenu::RunAction(int theAction)
 	case ACTION_SEED_PREVIOUS:
 	case ACTION_SEED_NEXT:
 	{
-		const int aSeedCount = static_cast<int>(SeedType::NUM_SEED_TYPES);
+		const int aSeedCount = PLANT_TYPE_COUNT;
 		const int aDirection = theAction == ACTION_SEED_NEXT ? 1 : -1;
-		do
-		{
-			mSelectedSeed = (mSelectedSeed + aDirection + aSeedCount) % aSeedCount;
-		} while (mSelectedSeed == static_cast<int>(SeedType::SEED_IMITATER));
+		mSelectedSeed = (mSelectedSeed + aDirection + aSeedCount) % aSeedCount;
 		mStatus = "Plant selection updated.";
 		break;
 	}
@@ -291,7 +411,34 @@ void DebugMenu::RunAction(int theAction)
 		mStatus = "Selected plot updated.";
 		break;
 
+	case ACTION_ZOMBIE_PREVIOUS:
+		mSelectedZombie = (mSelectedZombie + static_cast<int>(DEBUG_ZOMBIE_TYPES.size()) - 1) %
+			static_cast<int>(DEBUG_ZOMBIE_TYPES.size());
+		mStatus = "Zombie selection updated.";
+		break;
+
+	case ACTION_ZOMBIE_NEXT:
+		mSelectedZombie = (mSelectedZombie + 1) % static_cast<int>(DEBUG_ZOMBIE_TYPES.size());
+		mStatus = "Zombie selection updated.";
+		break;
+
+	case ACTION_SPAWN_ROW_PREVIOUS:
+		mSpawnRow = (mSpawnRow + MAX_GRID_SIZE_Y - 1) % MAX_GRID_SIZE_Y;
+		mStatus = "Zombie spawn row updated.";
+		break;
+
+	case ACTION_SPAWN_ROW_NEXT:
+		mSpawnRow = (mSpawnRow + 1) % MAX_GRID_SIZE_Y;
+		mStatus = "Zombie spawn row updated.";
+		break;
+
 	case ACTION_SPAWN_PLANT:
+	{
+		if (aBoard == nullptr)
+		{
+			mStatus = "No active level.";
+			break;
+		}
 		if (!IsActiveLevel(mApp, aBoard))
 		{
 			mStatus = "Planting requires an active level.";
@@ -302,13 +449,46 @@ void DebugMenu::RunAction(int theAction)
 			mStatus = "Selected plant cannot be placed at this plot.";
 			break;
 		}
-		aBoard->AddPlant(mGridColumn, mGridRow, static_cast<SeedType>(mSelectedSeed));
+		SeedType aSeedType = static_cast<SeedType>(mSelectedSeed);
+		SeedType anImitaterType = aSeedType == SeedType::SEED_IMITATER ?
+			SeedType::SEED_PEASHOOTER : SeedType::SEED_NONE;
+		aBoard->AddPlant(mGridColumn, mGridRow, aSeedType, anImitaterType);
 		mStatus = "Plant placed at selected plot.";
+		break;
+	}
+
+	case ACTION_SPAWN_SELECTED_ZOMBIE:
+		if (aBoard == nullptr)
+		{
+			mStatus = "No active level.";
+			break;
+		}
+		if (!IsActiveLevel(mApp, aBoard))
+		{
+			mStatus = "Zombie spawning requires an active level.";
+			break;
+		}
+		if (!aBoard->RowCanHaveZombieType(mSpawnRow, DEBUG_ZOMBIE_TYPES[mSelectedZombie]))
+		{
+			mStatus = "Selected zombie cannot spawn in this row.";
+			break;
+		}
+		if (aBoard->AddZombieInRow(DEBUG_ZOMBIE_TYPES[mSelectedZombie], mSpawnRow, Zombie::ZOMBIE_WAVE_DEBUG) == nullptr)
+		{
+			mStatus = "Zombie limit reached.";
+			break;
+		}
+		mStatus = "Spawned selected zombie in row " + std::to_string(mSpawnRow + 1) + ".";
 		break;
 
 	case ACTION_RATE_SLOWER:
 	case ACTION_RATE_FASTER:
 	{
+		if (aBoard == nullptr)
+		{
+			mStatus = "No active level.";
+			break;
+		}
 		if (!IsActiveLevel(mApp, aBoard))
 		{
 			mStatus = "Fire-rate controls require an active level.";
@@ -340,18 +520,8 @@ void DebugMenu::RunAction(int theAction)
 		mStatus = "Added 500 sun.";
 		break;
 
-	case ACTION_SPAWN_ZOMBIE:
-		if (!IsActiveLevel(mApp, aBoard))
-		{
-			mStatus = "Zombie spawning requires an active level.";
-			break;
-		}
-		aBoard->AddZombie(ZombieType::ZOMBIE_NORMAL, Zombie::ZOMBIE_WAVE_DEBUG);
-		mStatus = "Spawned a Normal Zombie.";
-		break;
-
 	case ACTION_ADVANCE_WAVE:
-		if (!IsActiveLevel(mApp, aBoard) || aBoard->mCurrentWave >= aBoard->mNumWaves)
+		if (aBoard == nullptr || !IsActiveLevel(mApp, aBoard) || aBoard->mCurrentWave >= aBoard->mNumWaves)
 		{
 			mStatus = "No upcoming wave to advance to.";
 			break;
@@ -361,9 +531,9 @@ void DebugMenu::RunAction(int theAction)
 		break;
 
 	case ACTION_REMOVE_ZOMBIES:
-		if (aBoard == nullptr)
+		if (aBoard == nullptr || !IsActiveLevel(mApp, aBoard))
 		{
-			mStatus = "No active level.";
+			mStatus = "Zombie removal requires an active level.";
 			break;
 		}
 		aBoard->RemoveAllZombies();
@@ -371,9 +541,9 @@ void DebugMenu::RunAction(int theAction)
 		break;
 
 	case ACTION_TOGGLE_PAUSE:
-		if (aBoard == nullptr)
+		if (aBoard == nullptr || !IsActiveLevel(mApp, aBoard))
 		{
-			mStatus = "No active level.";
+			mStatus = "Pausing requires an active level.";
 			break;
 		}
 		aBoard->Pause(!aBoard->mPaused);
@@ -381,7 +551,7 @@ void DebugMenu::RunAction(int theAction)
 		break;
 
 	case ACTION_REMOVE_PLANT:
-		if (!IsActiveLevel(mApp, aBoard))
+		if (aBoard == nullptr || !IsActiveLevel(mApp, aBoard))
 		{
 			mStatus = "Plant removal requires an active level.";
 			break;
