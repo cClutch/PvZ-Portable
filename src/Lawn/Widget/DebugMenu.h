@@ -33,6 +33,9 @@ private:
 	LawnApp* mApp;
 	bool mIsOpen;
 	int mPressedAction;
+	int mSelectedSeed;
+	int mGridColumn;
+	int mGridRow;
 	std::string mStatus;
 
 	int GetActionAt(int theX, int theY) const;
