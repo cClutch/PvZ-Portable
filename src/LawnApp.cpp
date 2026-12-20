@@ -3151,15 +3151,6 @@ void LawnApp::InitHook()
 		return true;
 	});
 }
-	mWidgetManager->SetGlobalKeyDownHandler([this](KeyCode theKey)
-	{
-		if (theKey != KeyCode::KEYCODE_F1 || mBoard == nullptr)
-			return false;
-
-		ToggleDebugMenu();
-		return true;
-	});
-}
 
 std::string LawnApp::GetMoneyString(int theAmount)
 {
