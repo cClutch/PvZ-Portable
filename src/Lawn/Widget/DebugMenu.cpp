@@ -57,7 +57,7 @@ constexpr int DEBUG_MENU_ZOMBIE_ROW_LABEL_Y = 170;
 constexpr int DEBUG_MENU_ZOMBIE_ROW_Y = 182;
 constexpr int DEBUG_MENU_ZOMBIE_SPAWN_Y = 226;
 constexpr int DEBUG_MENU_TOOLS_Y = 126;
-constexpr int DEBUG_MENU_TOOL_COUNT = 6;
+constexpr int DEBUG_MENU_TOOL_COUNT = 8;
 constexpr int DEBUG_PICKER_X = DEBUG_MENU_X + DEBUG_MENU_WIDTH + 8;
 constexpr int DEBUG_PICKER_Y = 108;
 constexpr int DEBUG_PICKER_WIDTH = 252;
@@ -107,11 +107,23 @@ enum DebugAction
 	ACTION_REMOVE_ZOMBIES,
 	ACTION_TOGGLE_PAUSE,
 	ACTION_REMOVE_PLANT,
+	ACTION_TOGGLE_FREE_PLANTING,
+	ACTION_SPAWN_RANDOM_ZOMBIE,
 	ACTION_CLOSE
 };
 
 constexpr int ACTION_PICK_PLANT_BASE = 1000;
 constexpr int ACTION_PICK_ZOMBIE_BASE = 1100;
+constexpr std::array<int, DEBUG_MENU_TOOL_COUNT> DEBUG_TOOL_ACTIONS = {
+	ACTION_ADD_SUN,
+	ACTION_ADVANCE_WAVE,
+	ACTION_REMOVE_ZOMBIES,
+	ACTION_TOGGLE_PAUSE,
+	ACTION_REMOVE_PLANT,
+	ACTION_TOGGLE_FREE_PLANTING,
+	ACTION_SPAWN_RANDOM_ZOMBIE,
+	ACTION_CLOSE
+};
 
 constexpr std::array<ZombieType, 26> DEBUG_ZOMBIE_TYPES = {
 	ZombieType::ZOMBIE_NORMAL,
@@ -142,7 +154,7 @@ constexpr std::array<ZombieType, 26> DEBUG_ZOMBIE_TYPES = {
 	ZombieType::ZOMBIE_REDEYE_GARGANTUAR
 };
 
-const char* GetToolLabel(int theAction, const Board* theBoard)
+const char* GetToolLabel(int theAction, const Board* theBoard, bool isFreePlantingEnabled)
 {
 	switch (theAction)
 	{
@@ -151,6 +163,8 @@ const char* GetToolLabel(int theAction, const Board* theBoard)
 	case ACTION_REMOVE_ZOMBIES: return "Remove All Zombies";
 	case ACTION_TOGGLE_PAUSE: return theBoard && theBoard->mPaused ? "Resume Game" : "Pause Game";
 	case ACTION_REMOVE_PLANT: return "Remove Plants at Selected Plot";
+	case ACTION_TOGGLE_FREE_PLANTING: return isFreePlantingEnabled ? "Free Planting: On" : "Free Planting: Off";
+	case ACTION_SPAWN_RANDOM_ZOMBIE: return "Spawn Normal Zombie (Random Row)";
 	case ACTION_CLOSE: return "Close Debug Menu";
 	default: return "";
 	}
@@ -283,16 +297,16 @@ void DebugMenu::Draw(Graphics* g)
 		DrawButton(DEBUG_MENU_BUTTON_X, DEBUG_MENU_ZOMBIE_SPAWN_Y, DEBUG_MENU_BUTTON_WIDTH, "Spawn Selected Zombie in Row");
 		DrawButton(DEBUG_MENU_BUTTON_X, 270, DEBUG_MENU_BUTTON_WIDTH, "Remove All Zombies");
 		g->SetColor(Color(200, 200, 200));
-		g->DrawString("Some zombie types require a compatible row or level.", DEBUG_MENU_X + 12, 320);
+		g->DrawString("Some types need specific rows.", DEBUG_MENU_X + 12, 320);
 	}
 	else
 	{
 		for (int anAction = 0; anAction < DEBUG_MENU_TOOL_COUNT; anAction++)
 		{
-			int anActionCode = ACTION_ADD_SUN + anAction;
+			int anActionCode = DEBUG_TOOL_ACTIONS[anAction];
 			int aButtonY = DEBUG_MENU_TOOLS_Y + anAction * (DEBUG_MENU_BUTTON_HEIGHT + DEBUG_MENU_BUTTON_GAP);
 			DrawButton(DEBUG_MENU_BUTTON_X, aButtonY, DEBUG_MENU_BUTTON_WIDTH,
-				GetToolLabel(anActionCode, mApp->mBoard));
+				GetToolLabel(anActionCode, mApp->mBoard, mApp->mEasyPlantingCheat));
 		}
 	}
 
@@ -433,7 +447,7 @@ int DebugMenu::GetActionAt(int theX, int theY) const
 			int aButtonY = DEBUG_MENU_TOOLS_Y + anAction * (DEBUG_MENU_BUTTON_HEIGHT + DEBUG_MENU_BUTTON_GAP);
 			if (theX >= DEBUG_MENU_BUTTON_X && theX < DEBUG_MENU_BUTTON_X + DEBUG_MENU_BUTTON_WIDTH &&
 				theY >= aButtonY && theY < aButtonY + DEBUG_MENU_BUTTON_HEIGHT)
-				return ACTION_ADD_SUN + anAction;
+				return DEBUG_TOOL_ACTIONS[anAction];
 		}
 	}
 
@@ -662,6 +676,30 @@ void DebugMenu::RunAction(int theAction)
 		}
 		aBoard->AddSunMoney(500);
 		mStatus = "Added 500 sun.";
+		break;
+
+	case ACTION_TOGGLE_FREE_PLANTING:
+		if (aBoard == nullptr || !IsActiveLevel(mApp, aBoard))
+		{
+			mStatus = "Free planting requires an active level.";
+			break;
+		}
+		mApp->mEasyPlantingCheat = !mApp->mEasyPlantingCheat;
+		mStatus = mApp->mEasyPlantingCheat ? "Free planting enabled." : "Free planting disabled.";
+		break;
+
+	case ACTION_SPAWN_RANDOM_ZOMBIE:
+		if (aBoard == nullptr || !IsActiveLevel(mApp, aBoard))
+		{
+			mStatus = "Zombie spawning requires an active level.";
+			break;
+		}
+		if (aBoard->AddZombie(ZombieType::ZOMBIE_NORMAL, Zombie::ZOMBIE_WAVE_DEBUG) == nullptr)
+		{
+			mStatus = "Zombie limit reached.";
+			break;
+		}
+		mStatus = "Spawned a Normal Zombie in a random row.";
 		break;
 
 	case ACTION_ADVANCE_WAVE:

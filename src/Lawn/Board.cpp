@@ -4380,6 +4380,13 @@ void Board::PickUpTool(GameObjectType theObjectType)
 
 void Board::MouseDown(int x, int y, int theClickCount)
 {
+#if defined(__ANDROID__) && !defined(__TERMUX__)
+	if (theClickCount > 0 && mApp->HandleDebugMenuTap(x, y))
+	{
+		mIgnoreMouseUp = true;
+		return;
+	}
+#endif
 	UpdateMousePosition();
 	Widget::MouseDown(x, y, theClickCount);
 	mIgnoreMouseUp = !CanInteractWithBoardButtons();

@@ -76,6 +76,8 @@ class LawnApp : public SexyApp
 public:
 	Board*							mBoard;
 	std::unique_ptr<DebugMenu>		mDebugMenu;
+	uint64_t						mDebugMenuTapStart;
+	int								mDebugMenuTapCount;
 	std::unique_ptr<TitleScreen>	mTitleScreen;
 	std::unique_ptr<GameSelector>	mGameSelector;
 	std::unique_ptr<SeedChooserScreen>	mSeedChooserScreen;
@@ -180,6 +182,7 @@ public:
 	void							MakeNewBoard();
 	void							StartPlaying();
 	void							ToggleDebugMenu();
+	bool							HandleDebugMenuTap(int theX, int theY);
 	void							CloseDebugMenu();
 	bool							TryLoadGame();
 	void							NewGame();

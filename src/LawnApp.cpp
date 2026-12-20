@@ -23,6 +23,7 @@
 #include <cstdarg>
 #include <cstdio>
 #include <format>
+#include <SDL3/SDL.h>
 #include "LawnApp.h"
 #include "FileSystem.h"
 #include "Resources.h"
@@ -124,6 +125,8 @@ LawnApp::LawnApp()
 	mResourceManager = std::make_unique<PvzpResourceManager>(this);
 
 	mBoard = nullptr;
+	mDebugMenuTapStart = 0;
+	mDebugMenuTapCount = 0;
 	mMustacheMode = false;
 	mSuperMowerMode = false;
 	mFutureMode = false;
@@ -390,6 +393,38 @@ void LawnApp::ToggleDebugMenu()
 		mDebugMenu->Close();
 	else
 		mDebugMenu->Open();
+}
+
+bool LawnApp::HandleDebugMenuTap(int theX, int theY)
+{
+#if defined(__ANDROID__) && !defined(__TERMUX__)
+	constexpr int aTapCornerSize = 48;
+	constexpr uint64_t aTapSequenceTimeout = 2000;
+	constexpr int aTapsToOpen = 5;
+
+	if (mBoard == nullptr || mGameScene != GameScenes::SCENE_PLAYING ||
+		theX < mWidth - aTapCornerSize || theY >= aTapCornerSize)
+	{
+		return false;
+	}
+
+	uint64_t aNow = SDL_GetTicks();
+	if (aNow - mDebugMenuTapStart > aTapSequenceTimeout)
+		mDebugMenuTapCount = 0;
+	if (mDebugMenuTapCount == 0)
+		mDebugMenuTapStart = aNow;
+
+	if (++mDebugMenuTapCount >= aTapsToOpen)
+	{
+		mDebugMenuTapCount = 0;
+		ToggleDebugMenu();
+	}
+	return true;
+#else
+	(void)theX;
+	(void)theY;
+	return false;
+#endif
 }
 
 void LawnApp::CloseDebugMenu()
