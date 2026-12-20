@@ -2397,7 +2397,7 @@ void Plant::UpdateBowling()
 		aNewState = PlantState::STATE_BOWLING_UP;
 	}
 
-	Zombie* aZombie = FindTargetZombie(mRow, PlantWeapon::WEAPON_PRIMARY);
+	Zombie* aZombie = FindTargetZombie(mRow, PlantWeapon::WEAPON_PRIMARY, true);
 	if (aZombie)
 	{
 		int aPosX = mX + mWidth / 2;
@@ -4770,10 +4770,10 @@ void Plant::Fire(Zombie* theTargetZombie, int theRow, PlantWeapon thePlantWeapon
 	}
 }
 
-Zombie* Plant::FindTargetZombie(int theRow, PlantWeapon thePlantWeapon)
+Zombie* Plant::FindTargetZombie(int theRow, PlantWeapon thePlantWeapon, bool theBowlingCollision)
 {
 	int aDamageRangeFlags = GetDamageRangeFlags(thePlantWeapon);
-	Rect aAttackRect = GetPlantAttackRect(thePlantWeapon);
+	Rect aAttackRect = GetPlantAttackRect(thePlantWeapon, theBowlingCollision);
 	int aHighestWeight = 0;
 	Zombie* aBestZombie = nullptr;
 
@@ -5160,10 +5160,10 @@ Rect Plant::GetPlantRect()
 	return aRect;
 }
 
-Rect Plant::GetPlantAttackRect(PlantWeapon thePlantWeapon)
+Rect Plant::GetPlantAttackRect(PlantWeapon thePlantWeapon, bool theBowlingCollision)
 {
 	Rect aRect;
-	if (mApp->IsWallnutBowlingLevel())
+	if (theBowlingCollision || (mApp->IsWallnutBowlingLevel() && mSubclass != PlantSubClass::SUBCLASS_SHOOTER))
 	{
 		aRect = Rect(mX, mY, mWidth - 20, mHeight);
 	}
