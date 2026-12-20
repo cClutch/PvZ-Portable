@@ -45,19 +45,29 @@ constexpr int DEBUG_MENU_BUTTON_X = 24;
 constexpr int DEBUG_MENU_BUTTON_WIDTH = 336;
 constexpr int DEBUG_MENU_BUTTON_HEIGHT = 28;
 constexpr int DEBUG_MENU_BUTTON_GAP = 4;
-constexpr int DEBUG_MENU_TABS_Y = 54;
-constexpr int DEBUG_MENU_PAGE_LABEL_Y = 94;
-constexpr int DEBUG_MENU_SELECTOR_Y = 108;
-constexpr int DEBUG_MENU_PLOT_LABEL_Y = 150;
-constexpr int DEBUG_MENU_PLOT_Y = 164;
-constexpr int DEBUG_MENU_SPAWN_Y = 210;
-constexpr int DEBUG_MENU_RATE_LABEL_Y = 254;
-constexpr int DEBUG_MENU_RATE_Y = 268;
-constexpr int DEBUG_MENU_ZOMBIE_ROW_LABEL_Y = 154;
-constexpr int DEBUG_MENU_ZOMBIE_ROW_Y = 166;
-constexpr int DEBUG_MENU_ZOMBIE_SPAWN_Y = 210;
-constexpr int DEBUG_MENU_TOOLS_Y = 110;
+constexpr int DEBUG_MENU_TABS_Y = 70;
+constexpr int DEBUG_MENU_PAGE_LABEL_Y = 110;
+constexpr int DEBUG_MENU_SELECTOR_Y = 124;
+constexpr int DEBUG_MENU_PLOT_LABEL_Y = 166;
+constexpr int DEBUG_MENU_PLOT_Y = 180;
+constexpr int DEBUG_MENU_SPAWN_Y = 226;
+constexpr int DEBUG_MENU_RATE_LABEL_Y = 270;
+constexpr int DEBUG_MENU_RATE_Y = 284;
+constexpr int DEBUG_MENU_ZOMBIE_ROW_LABEL_Y = 170;
+constexpr int DEBUG_MENU_ZOMBIE_ROW_Y = 182;
+constexpr int DEBUG_MENU_ZOMBIE_SPAWN_Y = 226;
+constexpr int DEBUG_MENU_TOOLS_Y = 126;
 constexpr int DEBUG_MENU_TOOL_COUNT = 6;
+constexpr int DEBUG_PICKER_X = DEBUG_MENU_X + DEBUG_MENU_WIDTH + 8;
+constexpr int DEBUG_PICKER_Y = 108;
+constexpr int DEBUG_PICKER_WIDTH = 252;
+constexpr int DEBUG_PICKER_HEIGHT = 304;
+constexpr int DEBUG_PICKER_HEADER_HEIGHT = 32;
+constexpr int DEBUG_PICKER_ROW_HEIGHT = 28;
+constexpr int DEBUG_PICKER_ROW_GAP = 2;
+constexpr int DEBUG_PICKER_VISIBLE_COUNT = 8;
+constexpr int DEBUG_PICKER_FOOTER_Y = DEBUG_PICKER_Y + DEBUG_PICKER_HEADER_HEIGHT +
+	DEBUG_PICKER_VISIBLE_COUNT * (DEBUG_PICKER_ROW_HEIGHT + DEBUG_PICKER_ROW_GAP) + 2;
 constexpr int FIRE_RATE_STEP = 5;
 constexpr int MIN_FIRE_INTERVAL = 15;
 constexpr int MAX_FIRE_INTERVAL = 600;
@@ -75,6 +85,9 @@ enum DebugAction
 	ACTION_OPEN_PLANTS,
 	ACTION_OPEN_ZOMBIES,
 	ACTION_OPEN_TOOLS,
+	ACTION_OPEN_PICKER,
+	ACTION_PICKER_PREVIOUS,
+	ACTION_PICKER_NEXT,
 	ACTION_SEED_PREVIOUS,
 	ACTION_SEED_NEXT,
 	ACTION_COLUMN_PREVIOUS,
@@ -96,6 +109,9 @@ enum DebugAction
 	ACTION_REMOVE_PLANT,
 	ACTION_CLOSE
 };
+
+constexpr int ACTION_PICK_PLANT_BASE = 1000;
+constexpr int ACTION_PICK_ZOMBIE_BASE = 1100;
 
 constexpr std::array<ZombieType, 26> DEBUG_ZOMBIE_TYPES = {
 	ZombieType::ZOMBIE_NORMAL,
@@ -144,10 +160,16 @@ bool IsActiveLevel(const LawnApp* theApp, const Board* theBoard)
 {
 	return theApp->mGameScene == GameScenes::SCENE_PLAYING && !theBoard->mLevelComplete;
 }
+
+std::string GetZombieLabel(ZombieType theType)
+{
+	const ZombieDefinition& aZombieDef = GetZombieDefinition(theType);
+	return std::string(PvzpStringTranslate(std::format("[{}]", aZombieDef.mZombieName)));
+}
 }
 
 DebugMenu::DebugMenu(LawnApp* theApp)
-	: mApp(theApp), mIsOpen(false), mPressedAction(-1), mPage(PAGE_PLANTS),
+	: mApp(theApp), mIsOpen(false), mPressedAction(-1), mPage(PAGE_PLANTS), mPickerOpen(false), mPickerOffset(0),
 	  mSelectedSeed(SeedType::SEED_PEASHOOTER), mSelectedZombie(0), mGridColumn(0), mGridRow(0), mSpawnRow(0)
 {
 	mHasTransparencies = true;
@@ -174,6 +196,7 @@ void DebugMenu::Close()
 	mApp->mWidgetManager->RemoveWidget(this);
 	mIsOpen = false;
 	mPressedAction = -1;
+	mPickerOpen = false;
 }
 
 void DebugMenu::Draw(Graphics* g)
@@ -212,7 +235,7 @@ void DebugMenu::Draw(Graphics* g)
 	if (mPage == PAGE_PLANTS)
 	{
 		DrawButton(24, DEBUG_MENU_SELECTOR_Y, 30, "<");
-		DrawButton(58, DEBUG_MENU_SELECTOR_Y, 268,
+		DrawButton(58, DEBUG_MENU_SELECTOR_Y, 268, "Choose Plant: " +
 			Plant::GetNameString(static_cast<SeedType>(mSelectedSeed),
 				mSelectedSeed == static_cast<int>(SeedType::SEED_IMITATER) ?
 					SeedType::SEED_PEASHOOTER : SeedType::SEED_NONE));
@@ -243,14 +266,13 @@ void DebugMenu::Draw(Graphics* g)
 		g->DrawString(aFireRateText, DEBUG_MENU_X + 12, DEBUG_MENU_RATE_LABEL_Y);
 		DrawButton(24, DEBUG_MENU_RATE_Y, 164, "Slower (+5 frames)");
 		DrawButton(196, DEBUG_MENU_RATE_Y, 164, "Faster (-5 frames)");
-		DrawButton(DEBUG_MENU_BUTTON_X, 312, DEBUG_MENU_BUTTON_WIDTH, "Remove Plants at Selected Plot");
+		DrawButton(DEBUG_MENU_BUTTON_X, 328, DEBUG_MENU_BUTTON_WIDTH, "Remove Plants at Selected Plot");
 	}
 	else if (mPage == PAGE_ZOMBIES)
 	{
-		const ZombieDefinition& aZombieDef = GetZombieDefinition(DEBUG_ZOMBIE_TYPES[mSelectedZombie]);
-		std::string aZombieName(PvzpStringTranslate(std::format("[{}]", aZombieDef.mZombieName)));
 		DrawButton(24, DEBUG_MENU_SELECTOR_Y, 30, "<");
-		DrawButton(58, DEBUG_MENU_SELECTOR_Y, 268, aZombieName);
+		DrawButton(58, DEBUG_MENU_SELECTOR_Y, 268, "Choose Zombie: " +
+			GetZombieLabel(DEBUG_ZOMBIE_TYPES[mSelectedZombie]));
 		DrawButton(330, DEBUG_MENU_SELECTOR_Y, 30, ">");
 
 		g->SetColor(Color(220, 220, 220));
@@ -259,9 +281,9 @@ void DebugMenu::Draw(Graphics* g)
 		DrawButton(142, DEBUG_MENU_ZOMBIE_ROW_Y, 44, std::to_string(mSpawnRow + 1));
 		DrawButton(192, DEBUG_MENU_ZOMBIE_ROW_Y, 44, "+");
 		DrawButton(DEBUG_MENU_BUTTON_X, DEBUG_MENU_ZOMBIE_SPAWN_Y, DEBUG_MENU_BUTTON_WIDTH, "Spawn Selected Zombie in Row");
-		DrawButton(DEBUG_MENU_BUTTON_X, 254, DEBUG_MENU_BUTTON_WIDTH, "Remove All Zombies");
+		DrawButton(DEBUG_MENU_BUTTON_X, 270, DEBUG_MENU_BUTTON_WIDTH, "Remove All Zombies");
 		g->SetColor(Color(200, 200, 200));
-		g->DrawString("Some zombie types require a compatible row or level.", DEBUG_MENU_X + 12, 304);
+		g->DrawString("Some zombie types require a compatible row or level.", DEBUG_MENU_X + 12, 320);
 	}
 	else
 	{
@@ -274,12 +296,82 @@ void DebugMenu::Draw(Graphics* g)
 		}
 	}
 
+	if (mPickerOpen && mPage != PAGE_TOOLS)
+	{
+		const bool aPlantPicker = mPage == PAGE_PLANTS;
+		const int anItemCount = aPlantPicker ? PLANT_TYPE_COUNT : static_cast<int>(DEBUG_ZOMBIE_TYPES.size());
+		const int aSelectedIndex = aPlantPicker ? mSelectedSeed : mSelectedZombie;
+		const int aMaxOffset = std::max(0, anItemCount - DEBUG_PICKER_VISIBLE_COUNT);
+		const int anOffset = std::clamp(mPickerOffset, 0, aMaxOffset);
+
+		g->SetColor(Color(20, 25, 30, 245));
+		g->FillRect(DEBUG_PICKER_X, DEBUG_PICKER_Y, DEBUG_PICKER_WIDTH, DEBUG_PICKER_HEIGHT);
+		g->SetColor(Color(190, 210, 170));
+		g->DrawRect(DEBUG_PICKER_X, DEBUG_PICKER_Y, DEBUG_PICKER_WIDTH, DEBUG_PICKER_HEIGHT);
+		g->SetColor(Color::White);
+		g->DrawString(aPlantPicker ? "Select Plant" : "Select Zombie", DEBUG_PICKER_X + 10, DEBUG_PICKER_Y + 22);
+
+		for (int anItem = 0; anItem < DEBUG_PICKER_VISIBLE_COUNT; anItem++)
+		{
+			int anIndex = anOffset + anItem;
+			if (anIndex >= anItemCount)
+				break;
+			int anItemY = DEBUG_PICKER_Y + DEBUG_PICKER_HEADER_HEIGHT +
+				anItem * (DEBUG_PICKER_ROW_HEIGHT + DEBUG_PICKER_ROW_GAP);
+			bool aSelected = anIndex == aSelectedIndex;
+			g->SetColor(aSelected ? Color(120, 110, 55, 255) : Color(65, 75, 58, 245));
+			g->FillRect(DEBUG_PICKER_X + 8, anItemY, DEBUG_PICKER_WIDTH - 16, DEBUG_PICKER_ROW_HEIGHT);
+			g->SetColor(aSelected ? Color(255, 220, 130) : Color(150, 170, 125));
+			g->DrawRect(DEBUG_PICKER_X + 8, anItemY, DEBUG_PICKER_WIDTH - 16, DEBUG_PICKER_ROW_HEIGHT);
+			g->SetColor(Color::White);
+			std::string aLabel = aPlantPicker ?
+				Plant::GetNameString(static_cast<SeedType>(anIndex),
+					anIndex == static_cast<int>(SeedType::SEED_IMITATER) ?
+						SeedType::SEED_PEASHOOTER : SeedType::SEED_NONE) :
+				GetZombieLabel(DEBUG_ZOMBIE_TYPES[anIndex]);
+			g->DrawString(aLabel, DEBUG_PICKER_X + 16, anItemY + 20);
+		}
+
+		DrawButton(DEBUG_PICKER_X + 8, DEBUG_PICKER_FOOTER_Y, 112, "Previous");
+		DrawButton(DEBUG_PICKER_X + 124, DEBUG_PICKER_FOOTER_Y, 120, "Next");
+	}
+
 	g->SetColor(Color(255, 220, 130));
 	g->DrawString(mStatus, DEBUG_MENU_X + 12, DEBUG_MENU_Y + DEBUG_MENU_HEIGHT - 4);
 }
 
 int DebugMenu::GetActionAt(int theX, int theY) const
 {
+	if (mPickerOpen && mPage != PAGE_TOOLS &&
+		theX >= DEBUG_PICKER_X && theX < DEBUG_PICKER_X + DEBUG_PICKER_WIDTH &&
+		theY >= DEBUG_PICKER_Y && theY < DEBUG_PICKER_Y + DEBUG_PICKER_HEIGHT)
+	{
+		const bool aPlantPicker = mPage == PAGE_PLANTS;
+		const int anItemCount = aPlantPicker ? PLANT_TYPE_COUNT : static_cast<int>(DEBUG_ZOMBIE_TYPES.size());
+		const int aMaxOffset = std::max(0, anItemCount - DEBUG_PICKER_VISIBLE_COUNT);
+		const int anOffset = std::clamp(mPickerOffset, 0, aMaxOffset);
+		int aRowsTop = DEBUG_PICKER_Y + DEBUG_PICKER_HEADER_HEIGHT;
+		if (theY >= aRowsTop && theY < aRowsTop +
+			DEBUG_PICKER_VISIBLE_COUNT * (DEBUG_PICKER_ROW_HEIGHT + DEBUG_PICKER_ROW_GAP))
+		{
+			int aRelativeY = theY - aRowsTop;
+			if (aRelativeY % (DEBUG_PICKER_ROW_HEIGHT + DEBUG_PICKER_ROW_GAP) < DEBUG_PICKER_ROW_HEIGHT)
+			{
+				int anItem = aRelativeY / (DEBUG_PICKER_ROW_HEIGHT + DEBUG_PICKER_ROW_GAP);
+				int anIndex = anOffset + anItem;
+				if (anIndex < anItemCount)
+					return (aPlantPicker ? ACTION_PICK_PLANT_BASE : ACTION_PICK_ZOMBIE_BASE) + anIndex;
+			}
+		}
+		if (theY >= DEBUG_PICKER_FOOTER_Y && theY < DEBUG_PICKER_FOOTER_Y + DEBUG_MENU_BUTTON_HEIGHT)
+		{
+			if (theX < DEBUG_PICKER_X + 124)
+				return ACTION_PICKER_PREVIOUS;
+			return ACTION_PICKER_NEXT;
+		}
+		return -1;
+	}
+
 	if (theY >= DEBUG_MENU_TABS_Y && theY < DEBUG_MENU_TABS_Y + DEBUG_MENU_BUTTON_HEIGHT)
 	{
 		if (theX >= 24 && theX < 128) return ACTION_OPEN_PLANTS;
@@ -293,6 +385,7 @@ int DebugMenu::GetActionAt(int theX, int theY) const
 		{
 			if (theX >= 24 && theX < 54) return ACTION_SEED_PREVIOUS;
 			if (theX >= 330 && theX < 360) return ACTION_SEED_NEXT;
+			if (theX >= 58 && theX < 326) return ACTION_OPEN_PICKER;
 		}
 		if (theY >= DEBUG_MENU_PLOT_Y && theY < DEBUG_MENU_PLOT_Y + DEBUG_MENU_BUTTON_HEIGHT)
 		{
@@ -309,7 +402,7 @@ int DebugMenu::GetActionAt(int theX, int theY) const
 			if (theX >= 24 && theX < 188) return ACTION_RATE_SLOWER;
 			if (theX >= 196 && theX < 360) return ACTION_RATE_FASTER;
 		}
-		if (theY >= 312 && theY < 312 + DEBUG_MENU_BUTTON_HEIGHT &&
+		if (theY >= 328 && theY < 328 + DEBUG_MENU_BUTTON_HEIGHT &&
 			theX >= DEBUG_MENU_BUTTON_X && theX < DEBUG_MENU_BUTTON_X + DEBUG_MENU_BUTTON_WIDTH)
 			return ACTION_REMOVE_PLANT;
 	}
@@ -319,6 +412,7 @@ int DebugMenu::GetActionAt(int theX, int theY) const
 		{
 			if (theX >= 24 && theX < 54) return ACTION_ZOMBIE_PREVIOUS;
 			if (theX >= 330 && theX < 360) return ACTION_ZOMBIE_NEXT;
+			if (theX >= 58 && theX < 326) return ACTION_OPEN_PICKER;
 		}
 		if (theY >= DEBUG_MENU_ZOMBIE_ROW_Y && theY < DEBUG_MENU_ZOMBIE_ROW_Y + DEBUG_MENU_BUTTON_HEIGHT)
 		{
@@ -328,7 +422,7 @@ int DebugMenu::GetActionAt(int theX, int theY) const
 		if (theY >= DEBUG_MENU_ZOMBIE_SPAWN_Y && theY < DEBUG_MENU_ZOMBIE_SPAWN_Y + DEBUG_MENU_BUTTON_HEIGHT &&
 			theX >= DEBUG_MENU_BUTTON_X && theX < DEBUG_MENU_BUTTON_X + DEBUG_MENU_BUTTON_WIDTH)
 			return ACTION_SPAWN_SELECTED_ZOMBIE;
-		if (theY >= 254 && theY < 254 + DEBUG_MENU_BUTTON_HEIGHT &&
+		if (theY >= 270 && theY < 270 + DEBUG_MENU_BUTTON_HEIGHT &&
 			theX >= DEBUG_MENU_BUTTON_X && theX < DEBUG_MENU_BUTTON_X + DEBUG_MENU_BUTTON_WIDTH)
 			return ACTION_REMOVE_ZOMBIES;
 	}
@@ -354,9 +448,17 @@ void DebugMenu::MouseDown(int x, int y, int theClickCount)
 void DebugMenu::MouseUp(int x, int y, int theClickCount)
 {
 	int anAction = theClickCount > 0 ? GetActionAt(x, y) : -1;
-	if (anAction == mPressedAction)
+	if (anAction >= 0 && anAction == mPressedAction)
 	{
 		RunAction(anAction);
+	}
+	else if (mPickerOpen &&
+		(x < DEBUG_PICKER_X || x >= DEBUG_PICKER_X + DEBUG_PICKER_WIDTH ||
+		 y < DEBUG_PICKER_Y || y >= DEBUG_PICKER_Y + DEBUG_PICKER_HEIGHT))
+	{
+		mPickerOpen = false;
+		if (mApp->mWidgetManager != nullptr)
+			mApp->mWidgetManager->MarkAllDirty();
 	}
 	mPressedAction = -1;
 }
@@ -364,10 +466,30 @@ void DebugMenu::MouseUp(int x, int y, int theClickCount)
 void DebugMenu::RunAction(int theAction)
 {
 	Board* aBoard = mApp->mBoard;
+	if (theAction >= ACTION_PICK_PLANT_BASE && theAction < ACTION_PICK_PLANT_BASE + PLANT_TYPE_COUNT)
+	{
+		mSelectedSeed = theAction - ACTION_PICK_PLANT_BASE;
+		mPickerOpen = false;
+		mStatus = "Plant selection updated.";
+		if (mApp->mWidgetManager != nullptr)
+			mApp->mWidgetManager->MarkAllDirty();
+		return;
+	}
+	if (theAction >= ACTION_PICK_ZOMBIE_BASE &&
+		theAction < ACTION_PICK_ZOMBIE_BASE + static_cast<int>(DEBUG_ZOMBIE_TYPES.size()))
+	{
+		mSelectedZombie = theAction - ACTION_PICK_ZOMBIE_BASE;
+		mPickerOpen = false;
+		mStatus = "Zombie selection updated.";
+		if (mApp->mWidgetManager != nullptr)
+			mApp->mWidgetManager->MarkAllDirty();
+		return;
+	}
 	if (theAction == ACTION_OPEN_PLANTS || theAction == ACTION_OPEN_ZOMBIES || theAction == ACTION_OPEN_TOOLS)
 	{
 		mPage = theAction == ACTION_OPEN_PLANTS ? PAGE_PLANTS :
 			theAction == ACTION_OPEN_ZOMBIES ? PAGE_ZOMBIES : PAGE_TOOLS;
+		mPickerOpen = false;
 		mStatus.clear();
 		if (mApp->mWidgetManager != nullptr)
 			mApp->mWidgetManager->MarkAllDirty();
@@ -378,9 +500,31 @@ void DebugMenu::RunAction(int theAction)
 		mApp->ToggleDebugMenu();
 		return;
 	}
+	if (mPickerOpen && theAction != ACTION_PICKER_PREVIOUS && theAction != ACTION_PICKER_NEXT &&
+		theAction != ACTION_OPEN_PICKER)
+		mPickerOpen = false;
 
 	switch (theAction)
 	{
+	case ACTION_OPEN_PICKER:
+		mPickerOpen = true;
+		mPickerOffset = (mPage == PAGE_PLANTS ? mSelectedSeed : mSelectedZombie) /
+			DEBUG_PICKER_VISIBLE_COUNT * DEBUG_PICKER_VISIBLE_COUNT;
+		mStatus.clear();
+		break;
+
+	case ACTION_PICKER_PREVIOUS:
+		mPickerOffset = std::max(0, mPickerOffset - DEBUG_PICKER_VISIBLE_COUNT);
+		break;
+
+	case ACTION_PICKER_NEXT:
+	{
+		int anItemCount = mPage == PAGE_PLANTS ? PLANT_TYPE_COUNT : static_cast<int>(DEBUG_ZOMBIE_TYPES.size());
+		int aMaxOffset = std::max(0, anItemCount - DEBUG_PICKER_VISIBLE_COUNT);
+		mPickerOffset = std::min(aMaxOffset, mPickerOffset + DEBUG_PICKER_VISIBLE_COUNT);
+		break;
+	}
+
 	case ACTION_SEED_PREVIOUS:
 	case ACTION_SEED_NEXT:
 	{

@@ -34,6 +34,8 @@ private:
 	bool mIsOpen;
 	int mPressedAction;
 	int mPage;
+	bool mPickerOpen;
+	int mPickerOffset;
 	int mSelectedSeed;
 	int mSelectedZombie;
 	int mGridColumn;
