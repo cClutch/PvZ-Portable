@@ -56,6 +56,7 @@
 #include "Lawn/Widget/TitleScreen.h"
 #include "Lawn/Widget/StoreScreen.h"
 #include "Lawn/Widget/CheatDialog.h"
+#include "Lawn/Widget/DebugMenu.h"
 #include "Lawn/Widget/GameSelector.h"
 #include "Lawn/Widget/CreditScreen.h"
 #include "PvzpLib/EffectSystem.h"
@@ -257,6 +258,7 @@ void LawnApp::ShutdownHook()
 
 void LawnApp::KillBoard()
 {
+	CloseDebugMenu();
 	FinishModelessDialogs();
 	KillSeedChooserScreen();
 	if (mBoard)
@@ -374,6 +376,26 @@ void LawnApp::StartPlaying()
 	KillSeedChooserScreen();
 	mBoard->StartLevel();
 	mGameScene = GameScenes::SCENE_PLAYING;
+}
+
+void LawnApp::ToggleDebugMenu()
+{
+	if (mBoard == nullptr || mWidgetManager == nullptr)
+		return;
+
+	if (!mDebugMenu)
+		mDebugMenu = std::make_unique<DebugMenu>(this);
+
+	if (mDebugMenu->IsOpen())
+		mDebugMenu->Close();
+	else
+		mDebugMenu->Open();
+}
+
+void LawnApp::CloseDebugMenu()
+{
+	if (mDebugMenu)
+		mDebugMenu->Close();
 }
 
 bool LawnApp::SaveFileExists()
@@ -3120,6 +3142,23 @@ bool LawnApp::IsTrialStageLocked()
 void LawnApp::InitHook()
 {
 	mTrialType = TrialType::TRIALTYPE_NONE;
+		mWidgetManager->SetGlobalKeyDownHandler([this](KeyCode theKey)
+	{
+		if (theKey != KeyCode::KEYCODE_F1 || mBoard == nullptr)
+			return false;
+
+		ToggleDebugMenu();
+		return true;
+	});
+}
+	mWidgetManager->SetGlobalKeyDownHandler([this](KeyCode theKey)
+	{
+		if (theKey != KeyCode::KEYCODE_F1 || mBoard == nullptr)
+			return false;
+
+		ToggleDebugMenu();
+		return true;
+	});
 }
 
 std::string LawnApp::GetMoneyString(int theAmount)

@@ -219,7 +219,6 @@ void Challenge::StartLevel()
 		mBoard->mZombieCountDown = 200;
 		mBoard->mZombieCountDownStart = mBoard->mZombieCountDown;
 		mBoard->mSeedBank->AddSeed(SEED_WALLNUT);
-		mBoard->mSeedBank->AddSeed(SEED_THREEPEATER);
 		mConveyorBeltCounter = 400;
 		mShowBowlingLine = true;
 	}
@@ -1517,13 +1516,11 @@ void Challenge::UpdateConveyorBelt()
 	}
 	else if (mApp->IsWallnutBowlingLevel())
 	{
-		aSeedPickCount = 3;
+		aSeedPickCount = 2;
 		aSeedPickArray[0].mItem = SEED_WALLNUT;
-		aSeedPickArray[0].mWeight = 50;
+		aSeedPickArray[0].mWeight = 85;
 		aSeedPickArray[1].mItem = SEED_EXPLODE_O_NUT;
 		aSeedPickArray[1].mWeight = 15;
-		aSeedPickArray[2].mItem = SEED_THREEPEATER;
-		aSeedPickArray[2].mWeight = 35;
 	}
 	else if (mApp->IsLittleTroubleLevel())
 	{

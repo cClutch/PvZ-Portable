@@ -31,6 +31,7 @@
 #include "SexyAppBase.h"
 #include "misc/PerfTimer.h"
 #include "misc/Debug.h"
+#include <utility>
 
 using namespace Sexy;
 
@@ -768,8 +769,12 @@ bool WidgetManager::KeyText(std::string_view theText)
 
 bool WidgetManager::KeyDown(KeyCode key)
 {
+	bool aKeyWasDown = key >= 0 && key < 0xFF && mKeyDown[key];
 	if ((key >= 0) && (key < 0xFF))
 		mKeyDown[key] = true;
+
+	if (!aKeyWasDown && mGlobalKeyDownHandler && mGlobalKeyDownHandler(key))
+		return true;
 
 	if (mFocusWidget != nullptr)
 		mFocusWidget->KeyDown(key);
@@ -777,6 +782,10 @@ bool WidgetManager::KeyDown(KeyCode key)
 	return true;
 }
 
+void WidgetManager::SetGlobalKeyDownHandler(std::function<bool(KeyCode)> theHandler)
+{
+	mGlobalKeyDownHandler = std::move(theHandler);
+}
 bool WidgetManager::KeyUp(KeyCode key)
 {
 	if ((key >= 0) && (key < 0xFF))

@@ -28,6 +28,7 @@
 #include "Common.h"
 #include "misc/KeyCodes.h"
 #include "WidgetContainer.h"
+#include <functional>
 
 namespace Sexy
 {
@@ -93,6 +94,7 @@ public:
 	int						mActualDownButtons;
 	bool					mKeyDown[0xFF];
 	int						mLastDownButtonId;
+	std::function<bool(KeyCode)> mGlobalKeyDownHandler;
 
 	int						mWidgetFlags;
 
@@ -144,6 +146,7 @@ public:
 	bool					KeyText(std::string_view theText);
 	bool					KeyDown(KeyCode key);
 	bool					KeyUp(KeyCode key);
+	void					SetGlobalKeyDownHandler(std::function<bool(KeyCode)> theHandler);
 
 	bool					IsLeftButtonDown();
 	bool					IsMiddleButtonDown();

@@ -50,6 +50,7 @@ class ChallengeScreen;
 class StoreScreen;
 class AlmanacDialog;
 class TypingCheck;
+class DebugMenu;
 
 namespace Sexy
 {
@@ -74,6 +75,7 @@ class LawnApp : public SexyApp
 {
 public:
 	Board*							mBoard;
+	std::unique_ptr<DebugMenu>		mDebugMenu;
 	std::unique_ptr<TitleScreen>	mTitleScreen;
 	std::unique_ptr<GameSelector>	mGameSelector;
 	std::unique_ptr<SeedChooserScreen>	mSeedChooserScreen;
@@ -177,6 +179,8 @@ public:
 	void							KillBoard();
 	void							MakeNewBoard();
 	void							StartPlaying();
+	void							ToggleDebugMenu();
+	void							CloseDebugMenu();
 	bool							TryLoadGame();
 	void							NewGame();
 	void							PreNewGame(GameMode theGameMode, bool theLookForSavedGame);
