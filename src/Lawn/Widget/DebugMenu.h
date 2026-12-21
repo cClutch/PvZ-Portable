@@ -22,6 +22,7 @@
 #ifndef PVZP_LAWN_WIDGET_DEBUGMENU_H
 #define PVZP_LAWN_WIDGET_DEBUGMENU_H
 
+#include "../../ConstEnums.h"
 #include "widget/Widget.h"
 #include <string>
 
@@ -56,6 +57,9 @@ public:
 	void Draw(Sexy::Graphics* g) override;
 	void MouseDown(int x, int y, int theClickCount) override;
 	void MouseUp(int x, int y, int theClickCount) override;
+	bool SpawnSelectedPlantAt(int theGridX, int theGridY);
+	bool SpawnSelectedZombieInRow(int theRow);
+	bool SpawnSelectedZombieInRandomRow();
 	bool WantsFocus() override { return false; }
 };
 

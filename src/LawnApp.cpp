@@ -386,13 +386,19 @@ void LawnApp::ToggleDebugMenu()
 	if (mBoard == nullptr || mWidgetManager == nullptr)
 		return;
 
+	DebugMenu* aDebugMenu = GetDebugMenu();
+
+	if (aDebugMenu->IsOpen())
+		aDebugMenu->Close();
+	else
+		aDebugMenu->Open();
+}
+
+DebugMenu* LawnApp::GetDebugMenu()
+{
 	if (!mDebugMenu)
 		mDebugMenu = std::make_unique<DebugMenu>(this);
-
-	if (mDebugMenu->IsOpen())
-		mDebugMenu->Close();
-	else
-		mDebugMenu->Open();
+	return mDebugMenu.get();
 }
 
 bool LawnApp::HandleDebugMenuTap(int theX, int theY)

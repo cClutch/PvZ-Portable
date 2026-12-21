@@ -182,6 +182,7 @@ public:
 	void							MakeNewBoard();
 	void							StartPlaying();
 	void							ToggleDebugMenu();
+	DebugMenu*						GetDebugMenu();
 	bool							HandleDebugMenuTap(int theX, int theY);
 	void							CloseDebugMenu();
 	bool							TryLoadGame();

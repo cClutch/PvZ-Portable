@@ -57,7 +57,7 @@ constexpr int DEBUG_MENU_ZOMBIE_ROW_LABEL_Y = 170;
 constexpr int DEBUG_MENU_ZOMBIE_ROW_Y = 182;
 constexpr int DEBUG_MENU_ZOMBIE_SPAWN_Y = 226;
 constexpr int DEBUG_MENU_TOOLS_Y = 126;
-constexpr int DEBUG_MENU_TOOL_COUNT = 8;
+constexpr int DEBUG_MENU_TOOL_COUNT = 6;
 constexpr int DEBUG_PICKER_X = DEBUG_MENU_X + DEBUG_MENU_WIDTH + 8;
 constexpr int DEBUG_PICKER_Y = 108;
 constexpr int DEBUG_PICKER_WIDTH = 252;
@@ -119,9 +119,7 @@ constexpr std::array<int, DEBUG_MENU_TOOL_COUNT> DEBUG_TOOL_ACTIONS = {
 	ACTION_ADVANCE_WAVE,
 	ACTION_REMOVE_ZOMBIES,
 	ACTION_TOGGLE_PAUSE,
-	ACTION_REMOVE_PLANT,
 	ACTION_TOGGLE_FREE_PLANTING,
-	ACTION_SPAWN_RANDOM_ZOMBIE,
 	ACTION_CLOSE
 };
 
@@ -162,9 +160,7 @@ const char* GetToolLabel(int theAction, const Board* theBoard, bool isFreePlanti
 	case ACTION_ADVANCE_WAVE: return "Advance Wave";
 	case ACTION_REMOVE_ZOMBIES: return "Remove All Zombies";
 	case ACTION_TOGGLE_PAUSE: return theBoard && theBoard->mPaused ? "Resume Game" : "Pause Game";
-	case ACTION_REMOVE_PLANT: return "Remove Plants at Selected Plot";
 	case ACTION_TOGGLE_FREE_PLANTING: return isFreePlantingEnabled ? "Free Planting: On" : "Free Planting: Off";
-	case ACTION_SPAWN_RANDOM_ZOMBIE: return "Spawn Normal Zombie (Random Row)";
 	case ACTION_CLOSE: return "Close Debug Menu";
 	default: return "";
 	}
@@ -281,6 +277,8 @@ void DebugMenu::Draw(Graphics* g)
 		DrawButton(24, DEBUG_MENU_RATE_Y, 164, "Slower (+5 frames)");
 		DrawButton(196, DEBUG_MENU_RATE_Y, 164, "Faster (-5 frames)");
 		DrawButton(DEBUG_MENU_BUTTON_X, 328, DEBUG_MENU_BUTTON_WIDTH, "Remove Plants at Selected Plot");
+		g->SetColor(Color(200, 200, 200));
+		g->DrawString("F2: plant selected at cursor plot", DEBUG_MENU_X + 12, 382);
 	}
 	else if (mPage == PAGE_ZOMBIES)
 	{
@@ -295,9 +293,11 @@ void DebugMenu::Draw(Graphics* g)
 		DrawButton(142, DEBUG_MENU_ZOMBIE_ROW_Y, 44, std::to_string(mSpawnRow + 1));
 		DrawButton(192, DEBUG_MENU_ZOMBIE_ROW_Y, 44, "+");
 		DrawButton(DEBUG_MENU_BUTTON_X, DEBUG_MENU_ZOMBIE_SPAWN_Y, DEBUG_MENU_BUTTON_WIDTH, "Spawn Selected Zombie in Row");
-		DrawButton(DEBUG_MENU_BUTTON_X, 270, DEBUG_MENU_BUTTON_WIDTH, "Remove All Zombies");
+		DrawButton(DEBUG_MENU_BUTTON_X, 270, DEBUG_MENU_BUTTON_WIDTH, "Spawn Selected Zombie in Random Row");
+		DrawButton(DEBUG_MENU_BUTTON_X, 314, DEBUG_MENU_BUTTON_WIDTH, "Remove All Zombies");
 		g->SetColor(Color(200, 200, 200));
-		g->DrawString("Some types need specific rows.", DEBUG_MENU_X + 12, 320);
+		g->DrawString("F3: selected zombie in cursor row", DEBUG_MENU_X + 12, 366);
+		g->DrawString("Some types need specific rows.", DEBUG_MENU_X + 12, 386);
 	}
 	else
 	{
@@ -438,6 +438,9 @@ int DebugMenu::GetActionAt(int theX, int theY) const
 			return ACTION_SPAWN_SELECTED_ZOMBIE;
 		if (theY >= 270 && theY < 270 + DEBUG_MENU_BUTTON_HEIGHT &&
 			theX >= DEBUG_MENU_BUTTON_X && theX < DEBUG_MENU_BUTTON_X + DEBUG_MENU_BUTTON_WIDTH)
+			return ACTION_SPAWN_RANDOM_ZOMBIE;
+		if (theY >= 314 && theY < 314 + DEBUG_MENU_BUTTON_HEIGHT &&
+			theX >= DEBUG_MENU_BUTTON_X && theX < DEBUG_MENU_BUTTON_X + DEBUG_MENU_BUTTON_WIDTH)
 			return ACTION_REMOVE_ZOMBIES;
 	}
 	else
@@ -475,6 +478,102 @@ void DebugMenu::MouseUp(int x, int y, int theClickCount)
 			mApp->mWidgetManager->MarkAllDirty();
 	}
 	mPressedAction = -1;
+}
+
+bool DebugMenu::SpawnSelectedPlantAt(int theGridX, int theGridY)
+{
+	Board* aBoard = mApp->mBoard;
+	bool aSpawned = false;
+	if (aBoard == nullptr || !IsActiveLevel(mApp, aBoard))
+	{
+		mStatus = "Planting requires an active level.";
+	}
+	else
+	{
+		SeedType aSeedType = static_cast<SeedType>(mSelectedSeed);
+		if (aBoard->CanPlantAt(theGridX, theGridY, aSeedType) != PlantingReason::PLANTING_OK)
+		{
+			mStatus = "Selected plant cannot be placed at this plot.";
+		}
+		else
+		{
+			SeedType anImitaterType = aSeedType == SeedType::SEED_IMITATER ?
+				SeedType::SEED_PEASHOOTER : SeedType::SEED_NONE;
+			aBoard->AddPlant(theGridX, theGridY, aSeedType, anImitaterType);
+			mStatus = "Plant placed at selected plot.";
+			aSpawned = true;
+		}
+	}
+	if (mApp->mWidgetManager != nullptr)
+		mApp->mWidgetManager->MarkAllDirty();
+	return aSpawned;
+}
+
+bool DebugMenu::SpawnSelectedZombieInRow(int theRow)
+{
+	Board* aBoard = mApp->mBoard;
+	bool aSpawned = false;
+	if (aBoard == nullptr || !IsActiveLevel(mApp, aBoard))
+	{
+		mStatus = "Zombie spawning requires an active level.";
+	}
+	else if (theRow < 0 || theRow >= MAX_GRID_SIZE_Y)
+	{
+		mStatus = "Select a valid row first.";
+	}
+	else if (!aBoard->RowCanHaveZombieType(theRow, DEBUG_ZOMBIE_TYPES[mSelectedZombie]))
+	{
+		mStatus = "Selected zombie cannot spawn in this row.";
+	}
+	else if (aBoard->AddZombieInRow(DEBUG_ZOMBIE_TYPES[mSelectedZombie], theRow, Zombie::ZOMBIE_WAVE_DEBUG) == nullptr)
+	{
+		mStatus = "Zombie limit reached.";
+	}
+	else
+	{
+		mStatus = "Spawned selected zombie in row " + std::to_string(theRow + 1) + ".";
+		aSpawned = true;
+	}
+	if (mApp->mWidgetManager != nullptr)
+		mApp->mWidgetManager->MarkAllDirty();
+	return aSpawned;
+}
+
+bool DebugMenu::SpawnSelectedZombieInRandomRow()
+{
+	Board* aBoard = mApp->mBoard;
+	bool aSpawned = false;
+	if (aBoard == nullptr || !IsActiveLevel(mApp, aBoard))
+	{
+		mStatus = "Zombie spawning requires an active level.";
+	}
+	else
+	{
+		int aValidRows[MAX_GRID_SIZE_Y];
+		int aValidRowCount = 0;
+		for (int aRow = 0; aRow < MAX_GRID_SIZE_Y; aRow++)
+		{
+			if (aBoard->RowCanHaveZombieType(aRow, DEBUG_ZOMBIE_TYPES[mSelectedZombie]))
+				aValidRows[aValidRowCount++] = aRow;
+		}
+		if (aValidRowCount == 0)
+		{
+			mStatus = "Selected zombie cannot spawn in any row.";
+		}
+		else if (aBoard->AddZombieInRow(DEBUG_ZOMBIE_TYPES[mSelectedZombie],
+			aValidRows[Sexy::Rand(aValidRowCount)], Zombie::ZOMBIE_WAVE_DEBUG) == nullptr)
+		{
+			mStatus = "Zombie limit reached.";
+		}
+		else
+		{
+			mStatus = "Spawned selected zombie in a random row.";
+			aSpawned = true;
+		}
+	}
+	if (mApp->mWidgetManager != nullptr)
+		mApp->mWidgetManager->MarkAllDirty();
+	return aSpawned;
 }
 
 void DebugMenu::RunAction(int theAction)
@@ -592,51 +691,16 @@ void DebugMenu::RunAction(int theAction)
 
 	case ACTION_SPAWN_PLANT:
 	{
-		if (aBoard == nullptr)
-		{
-			mStatus = "No active level.";
-			break;
-		}
-		if (!IsActiveLevel(mApp, aBoard))
-		{
-			mStatus = "Planting requires an active level.";
-			break;
-		}
-		if (aBoard->CanPlantAt(mGridColumn, mGridRow, static_cast<SeedType>(mSelectedSeed)) != PlantingReason::PLANTING_OK)
-		{
-			mStatus = "Selected plant cannot be placed at this plot.";
-			break;
-		}
-		SeedType aSeedType = static_cast<SeedType>(mSelectedSeed);
-		SeedType anImitaterType = aSeedType == SeedType::SEED_IMITATER ?
-			SeedType::SEED_PEASHOOTER : SeedType::SEED_NONE;
-		aBoard->AddPlant(mGridColumn, mGridRow, aSeedType, anImitaterType);
-		mStatus = "Plant placed at selected plot.";
+		SpawnSelectedPlantAt(mGridColumn, mGridRow);
 		break;
 	}
 
 	case ACTION_SPAWN_SELECTED_ZOMBIE:
-		if (aBoard == nullptr)
-		{
-			mStatus = "No active level.";
-			break;
-		}
-		if (!IsActiveLevel(mApp, aBoard))
-		{
-			mStatus = "Zombie spawning requires an active level.";
-			break;
-		}
-		if (!aBoard->RowCanHaveZombieType(mSpawnRow, DEBUG_ZOMBIE_TYPES[mSelectedZombie]))
-		{
-			mStatus = "Selected zombie cannot spawn in this row.";
-			break;
-		}
-		if (aBoard->AddZombieInRow(DEBUG_ZOMBIE_TYPES[mSelectedZombie], mSpawnRow, Zombie::ZOMBIE_WAVE_DEBUG) == nullptr)
-		{
-			mStatus = "Zombie limit reached.";
-			break;
-		}
-		mStatus = "Spawned selected zombie in row " + std::to_string(mSpawnRow + 1) + ".";
+		SpawnSelectedZombieInRow(mSpawnRow);
+		break;
+
+	case ACTION_SPAWN_RANDOM_ZOMBIE:
+		SpawnSelectedZombieInRandomRow();
 		break;
 
 	case ACTION_RATE_SLOWER:
@@ -686,20 +750,6 @@ void DebugMenu::RunAction(int theAction)
 		}
 		mApp->mEasyPlantingCheat = !mApp->mEasyPlantingCheat;
 		mStatus = mApp->mEasyPlantingCheat ? "Free planting enabled." : "Free planting disabled.";
-		break;
-
-	case ACTION_SPAWN_RANDOM_ZOMBIE:
-		if (aBoard == nullptr || !IsActiveLevel(mApp, aBoard))
-		{
-			mStatus = "Zombie spawning requires an active level.";
-			break;
-		}
-		if (aBoard->AddZombie(ZombieType::ZOMBIE_NORMAL, Zombie::ZOMBIE_WAVE_DEBUG) == nullptr)
-		{
-			mStatus = "Zombie limit reached.";
-			break;
-		}
-		mStatus = "Spawned a Normal Zombie in a random row.";
 		break;
 
 	case ACTION_ADVANCE_WAVE:

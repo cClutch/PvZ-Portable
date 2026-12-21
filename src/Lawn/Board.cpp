@@ -59,6 +59,7 @@
 #include "../PvzpLib/PvzpDebug.h"
 #include "../PvzpLib/PvzpFoley.h"
 #include "Widget/SeedChooserScreen.h"
+#include "Widget/DebugMenu.h"
 #include "../PvzpLib/Attachment.h"
 #include "../PvzpLib/Reanimator.h"
 #include "widget/Dialog.h"
@@ -7704,6 +7705,33 @@ void Board::DoTypingCheck(KeyCode theKey)
 
 void Board::KeyDown(KeyCode theKey)
 {
+	if (theKey == KeyCode::KEYCODE_F2 || theKey == KeyCode::KEYCODE_F3)
+	{
+		if (mApp->mGameScene == GameScenes::SCENE_PLAYING && !mLevelComplete &&
+			mApp->mWidgetManager != nullptr)
+		{
+			int aMouseX = mApp->mWidgetManager->mLastMouseX - mX;
+			int aMouseY = mApp->mWidgetManager->mLastMouseY - mY;
+			if (aMouseX >= LAWN_XMIN && aMouseX < LAWN_XMIN + MAX_GRID_SIZE_X * 80 &&
+				aMouseY >= LAWN_YMIN && aMouseY < BOARD_HEIGHT)
+			{
+				DebugMenu* aDebugMenu = mApp->GetDebugMenu();
+				if (theKey == KeyCode::KEYCODE_F2)
+				{
+					int aGridX = PixelToGridX(aMouseX, aMouseY);
+					int aGridY = PixelToGridY(aMouseX, aMouseY);
+					aDebugMenu->SpawnSelectedPlantAt(aGridX, aGridY);
+				}
+				else
+				{
+					int aRow = PixelToGridY(aMouseX, aMouseY);
+					aDebugMenu->SpawnSelectedZombieInRow(aRow);
+				}
+			}
+		}
+		return;
+	}
+
 	DoTypingCheck(theKey);
 
 	if (mApp->mGameScene == GameScenes::SCENE_LEVEL_INTRO &&
